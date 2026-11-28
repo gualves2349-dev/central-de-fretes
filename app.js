@@ -1,6 +1,6 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,doc,setDoc,getDoc,collection,addDoc,getDocs,query,where,updateDoc,runTransaction,serverTimestamp,Timestamp,orderBy} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,doc,setDoc,getDoc,collection,addDoc,getDocs,query,where,updateDoc,runTransaction,serverTimestamp,Timestamp,orderBy,deleteDoc} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 const $=id=>document.getElementById(id), msg=t=>$("message").textContent=t;
 if(firebaseConfig.apiKey==="COLE_AQUI") msg("Configure firebase-config.js para ativar o sistema.");
@@ -118,10 +118,10 @@ function validPlate(value){return /^[A-Z]{3}[0-9]{4}$/.test(value)||/^[A-Z]{3}[0
 function checkPlate(){let raw=plateInput.value.replace(/[^A-Z0-9]/g,"");let ok=validPlate(raw);plateInput.setCustomValidity(ok?"":"Informe uma placa válida no formato ABC-1234 ou ABC1D23.");plateFeedback.textContent=ok?"Formato "+(/^[A-Z]{3}[0-9]{4}$/.test(raw)?"antigo":"Mercosul")+" reconhecido.":"Use o padrão antigo ABC-1234 ou Mercosul ABC1D23.";plateFeedback.classList.toggle("plate-valid",ok);return ok;}
 plateInput.addEventListener("input",()=>{plateInput.value=normalizePlate(plateInput.value);plateInput.setCustomValidity("");plateFeedback.textContent="Aceita placas antigas e Mercosul. A placa não será exibida nos anúncios.";plateFeedback.classList.remove("plate-valid");});
 plateInput.addEventListener("blur",checkPlate);
-$("vehicleForm").onsubmit=async e=>{e.preventDefault();if(role!=="prestador"||!hasAccess())return;if(!checkPlate()){plateInput.reportValidity();return;}try{let d=Object.fromEntries(new FormData(e.target));for(const field of ["ano","comprimento","largura","altura"]){d[field]=d[field]?Number(d[field]):null;}await addDoc(collection(db,"vehicles"),{...d,capacidade:Number(d.capacidade),ownerId:user.uid,createdAt:serverTimestamp()});e.target.reset();plateFeedback.textContent="Aceita placas antigas e Mercosul. A placa não será exibida nos anúncios.";plateFeedback.classList.remove("plate-valid");msg("Veículo cadastrado.");await refresh();}catch(err){msg(err.message)}};
+$("vehicleForm").onsubmit=async e=>{e.preventDefault();if(role!=="prestador"||!hasAccess())return;if(!checkPlate()){plateInput.reportValidity();return;}try{let d=Object.fromEntries(new FormData(e.target));for(const field of ["ano","comprimento","largura","altura"]){d[field]=d[field]?Number(d[field]):null;}const payload={...d,capacidade:Number(d.capacidade),ownerId:user.uid,disponivel:$("vehicleAvailable").checked}; if(editingVehicle){await updateDoc(doc(db,"vehicles",editingVehicle),payload);editingVehicle=null;}else await addDoc(collection(db,"vehicles"),{...payload,createdAt:serverTimestamp()});e.target.reset();plateFeedback.textContent="Aceita placas antigas e Mercosul. A placa não será exibida nos anúncios.";plateFeedback.classList.remove("plate-valid");msg("Veículo cadastrado.");await refresh();}catch(err){msg(err.message)}};
 const UFS=["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 for(const id of ["filterOrigin","filterDestination"]){for(const uf of UFS){const opt=document.createElement("option");opt.value=uf;opt.textContent=uf;$(id).append(opt)}}
-let visibleFreights=10;
+let visibleFreights=10; let fleet=[]; let editingVehicle=null;
 const normalizeText=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
 const stateFromLocation=value=>{const text=normalizeText(value).trim();const match=text.match(/(?:^|[\s,\-/])([A-Z]{2})\s*$/);return match&&UFS.includes(match[1])?match[1]:"";};
 function filteredFreightDocs(docs){const origin=$("filterOrigin").value,destination=$("filterDestination").value,body=$("filterBody").value;return docs.filter(f=>{const d=f.data();const from=d.origemUF||stateFromLocation(d.origem),to=d.destinoUF||stateFromLocation(d.destino);return (!origin||from===origin)&&(!destination||to===destination)&&(!body||d.carroceria===body||d.carroceria==="qualquer");});}
@@ -130,7 +130,8 @@ $("clearFreightFilters").onclick=()=>{$("filterOrigin").value="";$("filterDestin
 $("moreFreights").onclick=()=>{visibleFreights+=10;refresh()};
 
 async function refresh(){if(!user||!role||!hasAccess())return;try{
-const apps=await getDocs(query(collection(db,"applications"),where(role==="contratante"?"ownerId":"applicantId","==",user.uid)));
+fleet=role==="prestador"?(await getDocs(query(collection(db,"vehicles"),where("ownerId","==",user.uid)))).docs:[];
+ const apps=await getDocs(query(collection(db,"applications"),where(role==="contratante"?"ownerId":"applicantId","==",user.uid)));
 const ownApplications=new Map();
 if(role==="prestador")apps.forEach(a=>{const d=a.data();if(!ownApplications.has(d.freightId)||d.status==="aceita")ownApplications.set(d.freightId,d.status)});
 let pending=0,accepted=0,rejected=0;
@@ -142,9 +143,9 @@ const statusFilter=$("filterStatus").value;
 const openSnapshot=await getDocs(query(collection(db,"freights"),where("status","==","aberto")));
 $("metricFreights").textContent=role==="contratante"?openSnapshot.docs.filter(x=>x.data().ownerId===user.uid).length:openSnapshot.size;
 $("metricFreightsLabel").textContent=role==="contratante"?"Meus fretes abertos":"Fretes disponíveis";
-const openDocs=filteredFreightDocs(openSnapshot.docs);
+const openDocs=filteredFreightDocs(openSnapshot.docs).filter(f=>!$("matchOnly").checked||fleet.some(v=>compatible(v.data(),f.data())));
 const display=[];
-if(statusFilter==="novas"||statusFilter==="todas")for(const freight of openDocs){const state=ownApplications.get(freight.id);if(statusFilter==="todas"||!state)display.push({freight,application:null,status:state||"novas"});}
+if(statusFilter==="novas"||statusFilter==="todas")for(const freight of openDocs){const state=ownApplications.get(freight.id);if(!state)display.push({freight,application:null,status:state||"novas"});}
 if(statusFilter!=="novas"){
  const history=[];
  apps.forEach(a=>{const data=a.data();if(statusFilter==="todas"||data.status===statusFilter)history.push({id:a.id,data});});
@@ -163,7 +164,7 @@ for(const entry of display.slice(0,visibleFreights)){
  const title=document.createElement("b");title.textContent=d.origem+" → "+d.destino;el.append(title);
  const tag=document.createElement("span");tag.className="status-tag";tag.textContent=({novas:"Nova",pendente:"Aguardando aceite",aceita:"Aceita",recusada:"Recusada"})[status]||status;el.append(tag);
  const detail=document.createElement("p");detail.textContent=[d.descricao,d.peso+" kg",d.carroceria,d.data].join(" · ");el.append(detail);
- const price=document.createElement("p");price.className="muted";price.textContent=d.valor!=null?"R$ "+Number(d.valor).toLocaleString("pt-BR",{minimumFractionDigits:2}):"Valor a negociar";el.append(price);
+ const price=document.createElement("p");price.className="muted";price.textContent=d.valor!=null?"R$ "+Number(d.valor).toLocaleString("pt-BR",{minimumFractionDigits:2}):"Valor a negociar";el.append(price); if(role==="prestador"){const m=document.createElement("p");m.textContent=fleet.filter(v=>compatible(v.data(),d)).length+" veículo(s) compatível(is)";el.append(m);}
  if(status==="recusada"&&entry.application?.rejectionReason){const reason=document.createElement("p");reason.className="rejection-note";reason.textContent="Motivo da recusa: "+entry.application.rejectionReason;el.append(reason)}
  if(role==="contratante"&&d.ownerId===user.uid&&d.status==="aberto"&&!entry.application){
   const remove=document.createElement("button");
@@ -186,8 +187,8 @@ for(const entry of display.slice(0,visibleFreights)){
  }
  $("freightList").append(el);
 }
-let vs=await getDocs(query(collection(db,"vehicles"),where("ownerId","==",user.uid)));$("vehicleList").innerHTML="";vs.forEach(v=>{let d=v.data(),el=document.createElement("p");el.textContent=`${d.modelo} — ${d.capacidade} kg — ${d.carroceria}`;$("vehicleList").append(el)});
-$("applicationList").innerHTML="";apps.forEach(a=>{let d=a.data();if(d.applicantId!==user.uid&&d.ownerId!==user.uid)return;let el=document.createElement("div");el.className="item";el.textContent=`Frete ${d.freightId} — ${d.status==="pendente"?"Aguardando aceite do contratante":d.status==="aceita"?"Aceita":d.status==="recusada"?"Recusada":d.status}${d.rejectionReason?" — Motivo: "+d.rejectionReason:""}`;el.classList.add("freight-status","status-"+d.status);if(role==="contratante"&&d.ownerId===user.uid&&d.status==="pendente"){for(let status of ["aceita","recusada"]){let b=document.createElement("button");b.textContent=status==="aceita"?"Aceitar":"Recusar";b.onclick=async()=>{try{
+$("vehicleList").replaceChildren();fleet.forEach(v=>{const d=v.data(),el=document.createElement("div");el.className="item";el.textContent=`${d.modelo} — ${d.capacidade} kg — ${d.disponivel===false?'Indisponível':'Disponível'}`;const b=document.createElement('button');b.textContent='Editar';b.onclick=()=>{editingVehicle=v.id;for(const [k,val] of Object.entries(d)){const f=$("vehicleForm").elements.namedItem(k);if(f)f.value=val??'';}$("vehicleAvailable").checked=d.disponivel!==false;};const t=document.createElement('button');t.textContent=d.disponivel===false?'Disponibilizar':'Indisponibilizar';t.onclick=async()=>{try{await updateDoc(doc(db,'vehicles',v.id),{disponivel:d.disponivel===false});await refresh()}catch(e){msg(e.message)}};el.append(b,t);$("vehicleList").append(el)});
+$("applicationList").innerHTML="";apps.forEach(a=>{let d=a.data();if(d.applicantId!==user.uid&&d.ownerId!==user.uid)return;let el=document.createElement("div");el.className="item";el.textContent=`Frete ${d.freightId} — ${d.status==="pendente"?"Aguardando aceite do contratante":d.status==="aceita"?"Aceita":d.status==="recusada"?"Recusada":d.status}${d.rejectionReason?" — Motivo: "+d.rejectionReason:""}`;el.classList.add("freight-status","status-"+d.status); if(d.proposal){const p=document.createElement("p");p.textContent=`Proposta: R$ ${d.proposal.valor} | Coleta: ${d.proposal.coleta} | Entrega: ${d.proposal.entrega} | ${d.proposal.obs||""}`;el.append(p);}if(role==="contratante"&&d.ownerId===user.uid&&d.status==="pendente"){for(let status of ["aceita","recusada"]){let b=document.createElement("button");b.textContent=status==="aceita"?"Aceitar":"Recusar";b.onclick=async()=>{try{
  if(status==="aceita"){
   await runTransaction(db,async tx=>{
    const freightRef=doc(db,"freights",d.freightId),appRef=doc(db,"applications",a.id);
@@ -209,9 +210,11 @@ $("applicationList").innerHTML="";apps.forEach(a=>{let d=a.data();if(d.applicant
  await refresh();
 }catch(e){msg("Não foi possível atualizar: "+e.message)}};el.append(b)}}$("applicationList").append(el)});
 }catch(e){msg("Não foi possível carregar os dados: "+e.message)}}
-async function apply(id,d){try{let vehicles=await getDocs(query(collection(db,"vehicles"),where("ownerId","==",user.uid)));let eligible=vehicles.docs.filter(v=>v.data().capacidade>=d.peso&&(d.carroceria==="qualquer"||v.data().carroceria===d.carroceria));if(!eligible.length){msg("Cadastre um veículo com capacidade e carroceria compatíveis.");return;}let existing=await getDocs(query(collection(db,"applications"),where("freightId","==",id),where("applicantId","==",user.uid)));if(!existing.empty){msg("Você já se candidatou a este frete.");return;}await addDoc(collection(db,"applications"),{freightId:id,ownerId:d.ownerId,applicantId:user.uid,vehicleId:eligible[0].id,status:"pendente",createdAt:serverTimestamp()});msg("Candidatura enviada.");await refresh()}catch(e){msg(e.message)}}
-
-
+function compatible(v,d){return v.disponivel!==false&&Number(v.capacidade)>=Number(d.peso)&&(d.carroceria==='qualquer'||v.carroceria===d.carroceria)}
+async function apply(id,d){try{const eligible=fleet.filter(v=>compatible(v.data(),d));if(!eligible.length)throw Error('Cadastre um veículo disponível e compatível.');const existing=await getDocs(query(collection(db,'applications'),where('freightId','==',id),where('applicantId','==',user.uid)));if(!existing.empty)throw Error('Você já se candidatou.');const dialog=$('proposalDialog'),form=$('proposalForm');form.reset();$('proposalVehicle').replaceChildren(...eligible.map(v=>new Option(v.data().modelo,v.id)));form.elements.valor.value=d.valor||'';dialog.showModal();form.onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(form));if(f.entrega<f.coleta){msg('Entrega anterior à coleta.');return;}const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await setDoc(doc(db,'applications',id+'_'+user.uid),{freightId:id,ownerId:d.ownerId,applicantId:user.uid,vehicleId:f.vehicleId,status:'pendente',proposal:{valor:Number(f.valor),coleta:f.coleta,entrega:f.entrega,obs:f.obs},createdAt:serverTimestamp()});dialog.close();msg('Proposta enviada.');await refresh()}catch(e){msg(e.message)}finally{btn.disabled=false}};}catch(e){msg(e.message)}}
+$('matchOnly').onchange=refresh;
+$('cancelProposal').onclick=()=>$('proposalDialog').close();
+$('importLoads').onclick=async()=>{if(role!=='contratante'||!hasAccess())return;try{const file=$('loadFile').files[0];if(!file)throw Error('Selecione um JSON autorizado.');const rows=JSON.parse(await file.text());if(!Array.isArray(rows)||rows.length>100)throw Error('Use uma lista de até 100 cargas.');const valid=rows.map(r=>{if(!r.id||!r.origem||!r.destino||!r.descricao||!UFS.includes(r.origemUF)||!UFS.includes(r.destinoUF)||!['bau','aberta','sider','furgão','qualquer'].includes(r.carroceria)||!(Number(r.peso)>0)||!/^\d{4}-\d{2}-\d{2}$/.test(r.data)||r.data<new Date().toISOString().slice(0,10))throw Error('Carga inválida: '+r.id);return {origem:String(r.origem),destino:String(r.destino),origemUF:r.origemUF,destinoUF:r.destinoUF,descricao:String(r.descricao),peso:Number(r.peso),carroceria:r.carroceria,data:r.data,valor:r.valor==null?null:Number(r.valor),ownerId:user.uid,status:'aberto',createdAt:serverTimestamp()}});if(!confirm('Confirma autorização e disponibilidade destas '+valid.length+' cargas?'))return;let n=0;for(let i=0;i<valid.length;i++){const ref=doc(db,'freights',user.uid+'_import_'+encodeURIComponent(String(rows[i].id)));if((await getDoc(ref)).exists())continue;await setDoc(ref,valid[i]);n++;}msg(n+' cargas importadas.');await refresh()}catch(e){msg(e.message)}};
 // Pagamento manual: solicitação não ativa assinatura; só a conta admin pode aprovar.
 let selectedPlan='mensal';
 document.querySelectorAll('[data-plan]').forEach(b=>b.addEventListener('click',()=>{selectedPlan=b.dataset.plan;document.querySelectorAll('[data-plan]').forEach(x=>x.classList.toggle('selected',x===b));$('paymentAmount').textContent=selectedPlan==='mensal'?'R$ 49,00':'R$ 490,00';}));

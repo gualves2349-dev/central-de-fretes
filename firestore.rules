@@ -49,7 +49,8 @@ service cloud.firestore {
   match /vehicles/{id} {
    allow create: if access() && profile() == 'prestador' && request.resource.data.ownerId == request.auth.uid && request.resource.data.capacidade > 0;
    allow read: if access() && resource.data.ownerId == request.auth.uid;
-   allow update, delete: if false;
+   allow update: if access() && profile() == 'prestador' && resource.data.ownerId == request.auth.uid && request.resource.data.ownerId == request.auth.uid && request.resource.data.capacidade > 0;
+   allow delete: if false;
   }
   match /freights/{id} {
    allow read: if access();
@@ -63,7 +64,8 @@ service cloud.firestore {
     && exists(/databases/$(database)/documents/applications/$(request.resource.data.acceptedApplicationId))
     && get(/databases/$(database)/documents/applications/$(request.resource.data.acceptedApplicationId)).data.freightId == id
     && get(/databases/$(database)/documents/applications/$(request.resource.data.acceptedApplicationId)).data.ownerId == request.auth.uid
-    && get(/databases/$(database)/documents/applications/$(request.resource.data.acceptedApplicationId)).data.status == 'pendente';
+    && get(/databases/$(database)/documents/applications/$(request.resource.data.acceptedApplicationId)).data.status == 'pendente'
+    && getAfter(/databases/$(database)/documents/applications/$(request.resource.data.acceptedApplicationId)).data.status == 'aceita';
    allow update: if access() && profile() == 'contratante'
     && resource.data.ownerId == request.auth.uid
     && resource.data.status == 'aberto'
@@ -75,6 +77,8 @@ service cloud.firestore {
    allow create: if access() && profile() == 'prestador'
     && request.resource.data.applicantId == request.auth.uid
     && request.resource.data.status == 'pendente'
+    && id == request.resource.data.freightId + '_' + request.auth.uid
+    && request.resource.data.proposal.valor is number && request.resource.data.proposal.valor > 0
     && exists(/databases/$(database)/documents/freights/$(request.resource.data.freightId))
     && get(/databases/$(database)/documents/freights/$(request.resource.data.freightId)).data.ownerId == request.resource.data.ownerId
     && get(/databases/$(database)/documents/freights/$(request.resource.data.freightId)).data.status == 'aberto'
@@ -88,7 +92,7 @@ service cloud.firestore {
     && resource.data.status == 'pendente'
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','rejectionReason'])
     && (
-      (request.resource.data.status == 'aceita' && !('rejectionReason' in request.resource.data))
+      (request.resource.data.status == 'aceita' && !('rejectionReason' in request.resource.data) && getAfter(/databases/$(database)/documents/freights/$(resource.data.freightId)).data.acceptedApplicationId == id && getAfter(/databases/$(database)/documents/freights/$(resource.data.freightId)).data.status == 'fechado')
       || (request.resource.data.status == 'recusada' && request.resource.data.rejectionReason is string && request.resource.data.rejectionReason.size() >= 5 && request.resource.data.rejectionReason.size() <= 500)
     );
    allow delete: if false;
