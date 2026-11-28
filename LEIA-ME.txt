@@ -1,18 +1,4 @@
-CENTRAL DE FRETES — PROTÓTIPO V1
-
-1. Crie um projeto Firebase separado do LeadRadar.
-2. Ative Authentication > Email/Password e crie o Firestore.
-3. Cadastre um app Web no Firebase e copie os campos para firebase-config.js.
-4. Publique o conteúdo desta pasta no GitHub Pages ou Firebase Hosting.
-5. Cole firestore.rules nas regras do Firestore e publique.
-6. Crie duas contas com e-mails distintos: contratante e prestador.
-7. Cadastre um veículo no prestador; publique uma carga no contratante; candidate-se e aceite.
-
-LIMITAÇÕES IMPORTANTES:
-- Protótipo inicial, não auditado para produção. Teste regras e fluxos em ambiente de desenvolvimento.
-- Não há busca externa, pagamento, notificações, verificação de documentos ou prevenção robusta de fraude.
-- A lista de fretes não filtra automaticamente pela compatibilidade; a validação básica ocorre na candidatura.
-- As regras atuais permitem candidaturas duplicadas por clientes maliciosos; a interface bloqueia duplicatas comuns.
-- Não há encerramento de anúncios nem gestão de vários papéis por conta nesta primeira entrega.
-- Não compartilhe dados sensíveis de placas; ficam no Firestore e só o proprietário pode lê-los pelas regras.
-- Consultas grandes precisarão de paginação e índices Firestore.
+SIMPLIFRETES V9 RADAR — primeira etapa
+Faça backup e extraia os arquivos em uma pasta de teste. Use seu servidor HTTP local (ex.: python -m http.server 5500). Abra http://localhost:5500, entre como prestador e acesse Fretes disponíveis. A configuração Firebase original foi mantida: o teste usa o banco existente, não constitui HOM isolada. Não publique regras novas: a cópia é idêntica à original.
+Selecione SC e PR. A busca oficial abre a Fretebras para selecionar a rota no próprio site; a pesquisa web abre uma consulta textual da rota. Nenhuma delas importa anúncios automaticamente.
+Catálogo externo: informe URL HTTPS de fonte autorizada com CORS habilitado, sem segredos. Aceita array JSON ou {"freights": [...]}, campos id, fonte, status (aberto), origem, destino, origemUF, destinoUF, veiculo, carroceria, descricao, valor, url, verificadoEm e expiraEm (ISO 8601). Só exibe registros abertos, verificados nas últimas 24h e não expirados, conforme declarado pela fonte. Não há catálogo conectado nem confirmação independente de disponibilidade. Não há anúncios fictícios.

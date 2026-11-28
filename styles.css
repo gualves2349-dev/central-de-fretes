@@ -96,3 +96,4 @@ header{background:linear-gradient(115deg,#030b18 0%,#09182e 62%,#152b49 100%);bo
 .header-account #logout{background:#182b45;border:1px solid #52647c}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ff8a19;outline-offset:2px}
 @media(max-width:760px){.brand-logo{width:53px;height:53px}.brand small{font-size:.45rem;letter-spacing:.035em}.brand h1{font-size:1.15rem}}
+.radar-panel{margin:18px 0;padding:18px;background:#fff;border:1px solid #f2b66d;border-radius:14px}.radar-panel h3{color:#10243e;margin:0 0 8px}.radar-panel label{display:grid;gap:6px;font-weight:600}.radar-panel details{margin-top:14px}.radar-panel details input{width:100%;margin:8px 0}.radar-panel a{color:#1456b8}.radar-panel button{margin-top:5px}
